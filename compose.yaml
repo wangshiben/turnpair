@@ -1,0 +1,35 @@
+services:
+  gateway:
+    build:
+      context: .
+    init: true
+    user: "1000:1000"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,mode=1777,size=128m
+    pids_limit: 160
+    stop_grace_period: 15s
+    restart: unless-stopped
+    environment:
+      MESH_PUBLIC_HOST: "${RDP_MESH_HOST:-localhost}"
+      RDP_MESH_BIND: "${RDP_MESH_BIND:-127.0.0.1}"
+    extra_hosts:
+      - "${RDP_MESH_HOST:-localhost}=127.0.0.1"
+    ports:
+      # Only a host-local browser or HTTPS reverse proxy can reach the HTTP listener.
+      - "127.0.0.1:${RDP_WEB_PORT:-3000}:3000/tcp"
+      - "${RDP_MESH_BIND:-127.0.0.1}:8443:8443/tcp"
+    volumes:
+      - gateway-data:/app/.local
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz',{signal:AbortSignal.timeout(2500)}).then(r=>{if(!r.ok) process.exitCode=1},()=>{process.exitCode=1})"]
+      interval: 20s
+      timeout: 4s
+      retries: 3
+      start_period: 120s
+volumes:
+  gateway-data:

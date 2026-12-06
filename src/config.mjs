@@ -41,6 +41,7 @@ export function readConfig() {
     appToken: env.APP_TOKEN, modelToken: env.MODEL_TOKEN,
     loginSessionFile: env.LOGIN_SESSION_FILE || '.local/login-sessions.json',
     modelConfigFile: env.MODEL_CONFIG_FILE || '.local/model-config.json',
+    gatewaySettingsFile: '.local/desktop-policy.json',
     localDesktopNodeId: env.LOCAL_DESKTOP_NODE_ID || null,
     releaseDirectory: env.RELEASE_DIRECTORY || '.local/releases',
     videoBridgeFile: env.VIDEO_BRIDGE_FILE || '.local/video-bridge.json',

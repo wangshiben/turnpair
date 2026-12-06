@@ -81,7 +81,8 @@ async function downloadSettings(config, meshId) {
   });
 }
 
-export async function buildWindows(options) {
+export async function buildWindows(options = {}) {
+  if (options.allowServicePackage !== true) throw new Error('Windows service package disabled by default. Pass --allow-service-package only for an authorized test distribution.');
   const config = readConfig(), agentUrl = normalizeAgentUrl(options.serverUrl);
   const webUrl = new URL(options.webUrl);
   if (!['http:', 'https:'].includes(webUrl.protocol) || webUrl.username || webUrl.password || webUrl.search || webUrl.hash) throw new Error('Invalid browser URL.');
@@ -116,7 +117,7 @@ export async function buildWindows(options) {
     await completed;
     const bytes = await fs.readFile(target);
     if (embeddedAgentSettings(bytes) !== settings || exeHandler.parseWindowsExecutable(target).format !== 'x64') throw new Error('Packaged Windows Agent verification failed.');
-    const info = { packageVersion: require('../package.json').version, builtAt: new Date().toISOString(), architecture: 'x64',
+    const info = { packageVersion: require('../package.json').version, builtAt: new Date().toISOString(), architecture: 'x64', enrollmentMode: 'windows-service-explicit-admin',
       agentUrl: agentUrl.href, webUrl: webUrl.href, serviceName, groupName,
       upstream: { repository: 'https://github.com/Ylianst/MeshAgent', tag: upstream.tag, filename: upstream.filename, sha384: upstream.sha384 },
       executable, executableBytes: bytes.length, executableSha256: hash(bytes),
@@ -140,6 +141,8 @@ export async function buildWindows(options) {
       const text = (await fs.readFile(path.join(templates, file), 'utf8')).replace(/\r?\n/g, '\r\n');
       await fs.writeFile(path.join(bundle, file), text);
     }
+    // A readable copy, not an active .msh sidecar: the executable retains its verified embedded policy.
+    await fs.writeFile(path.join(bundle, 'enrollment-policy.txt'), settings, { mode: 0o600 });
     await fs.writeFile(path.join(bundle, 'build-info.json'), JSON.stringify(info, null, 2) + '\r\n');
     const readme = (await fs.readFile(path.join(templates, 'README.zh-CN.txt'), 'utf8'))
       .replaceAll('{{AGENT_URL}}', agentUrl.href).replaceAll('{{WEB_URL}}', webUrl.href).replaceAll('{{GROUP_NAME}}', groupName).replace(/\r?\n/g, '\r\n');
@@ -178,7 +181,7 @@ export async function buildWindows(options) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { values } = parseArgs({ options: { 'server-url': { type: 'string' }, 'web-url': { type: 'string' }, 'out-dir': { type: 'string' }, 'group-name': { type: 'string' } } });
-  if (!values['server-url'] || !values['web-url']) throw new Error('Usage: node scripts/build-windows.mjs --server-url https://SERVER:8443/ --web-url http://SERVER:3000/');
-  await buildWindows({ serverUrl: values['server-url'], webUrl: values['web-url'], outDir: values['out-dir'], groupName: values['group-name'] });
+  const { values } = parseArgs({ options: { 'server-url': { type: 'string' }, 'web-url': { type: 'string' }, 'out-dir': { type: 'string' }, 'group-name': { type: 'string' }, 'allow-service-package': { type: 'boolean', default: false } } });
+  if (!values['server-url'] || !values['web-url']) throw new Error('Usage: node scripts/build-windows.mjs --allow-service-package --server-url https://SERVER:8443/ --web-url http://SERVER:3000/');
+  await buildWindows({ serverUrl: values['server-url'], webUrl: values['web-url'], outDir: values['out-dir'], groupName: values['group-name'], allowServicePackage: values['allow-service-package'] });
 }

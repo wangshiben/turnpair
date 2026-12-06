@@ -7,6 +7,24 @@ import { createGunzip } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 // 这些是上游 legacy-1.2.6 的原始文件，npm 1.2.5 也包含同一版本。流式读取官方归档，按预设 SHA384 校验后只保存所需的两个文件。
+async function downloadReleaseAgent(file) {
+  const url = `https://github.com/Ylianst/MeshAgent/releases/download/${encodeURIComponent(file.tag)}/${encodeURIComponent(file.filename)}`;
+  const response = await fetch(url, { signal: AbortSignal.timeout(25_000) });
+  if (!response.ok || !response.body) throw new Error('Agent release download failed');
+  const chunks = [];
+  let size = 0;
+  const digest = createHash('sha384');
+  for await (const chunk of response.body) {
+    size += chunk.length;
+    if (size > file.size) throw new Error('Agent release exceeded the expected size');
+    digest.update(chunk);
+    chunks.push(chunk);
+  }
+  if (size !== file.size || digest.digest('hex') !== file.sha384)
+    throw new Error('Agent release checksum mismatch');
+  return Buffer.concat(chunks, size);
+}
+
 export async function cacheAgents() {
   const meshPath = createRequire(import.meta.url).resolve('meshcentral');
   const manifest = JSON.parse(await fs.readFile(path.join(path.dirname(meshPath), 'agents/agent-defaults.json')));
@@ -20,7 +38,22 @@ export async function cacheAgents() {
     if (existing && existing.length === file.size && createHash('sha384').update(existing).digest('hex') === file.sha384) wanted.delete(name);
   }
   if (!wanted.size) { console.log('Windows x64 and Linux x64 agents are cached and verified.'); return; }
-  console.log('Caching two x64 agents from the official npm archive (streamed, SHA384 verified)…');
+  // Try the two small official release assets before downloading the full legacy npm archive.
+  for (const [name, file] of wanted) {
+    let bytes;
+    try {
+      bytes = await downloadReleaseAgent(file);
+    } catch (error) {
+      console.log(`Release asset unavailable or invalid (${file.filename}); trying the pinned npm archive.`);
+      continue;
+    }
+    await fs.mkdir(path.dirname(file.target), { recursive: true });
+    await fs.writeFile(file.target, bytes, { mode: 0o700 });
+    wanted.delete(name);
+    console.log(`Cached ${file.filename} (${bytes.length} bytes)`);
+  }
+  if (!wanted.size) return;
+  console.log('Caching remaining x64 agents from the official npm archive (streamed, SHA384 verified)…');
   const response = await fetch('https://registry.npmjs.org/meshcentral/-/meshcentral-1.2.5.tgz', { signal: AbortSignal.timeout(120_000) });
   if (!response.ok) throw new Error(`Agent archive download failed (${response.status})`);
   const source = Readable.fromWeb(response.body), unzip = createGunzip();

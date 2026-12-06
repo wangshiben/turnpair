@@ -50,3 +50,41 @@ test('input packets match MeshCentral key, Unicode, wheel and button encodings',
   assert.equal(input.keys.size, 0); assert.equal(input.buttons.size, 0);
   assert.deepEqual([...sent.at(-1)], [0, 2, 0, 10, 0, 4, 0, 5, 0, 6]);
 });
+
+test('desktop accepts JPEG and PNG tiles at a clipped edge and rejects unsupported tile headers', async () => {
+  const frame = new Framebuffer(), errors = [];
+  frame.on('decodeError', error => errors.push(error));
+  await frame.accept(packet(7, words(5, 5)));
+  const tile = createCanvas(2, 2);
+  tile.getContext('2d').fillRect(0, 0, 2, 2);
+  const png = tile.toBuffer('image/png');
+  const jpeg = tile.toBuffer('image/jpeg');
+  await frame.accept(packet(3, Buffer.concat([words(4, 4), png])));
+  await frame.accept(packet(3, Buffer.concat([words(0, 0), jpeg])));
+  assert.equal(frame.revision, 2);
+  assert.equal(errors.length, 0);
+
+  await frame.accept(packet(3, Buffer.concat([words(0, 0), Buffer.from('not an image')])));
+  await frame.accept(packet(3, Buffer.concat([words(0, 0), jpeg.subarray(0, 8)])));
+  await frame.accept(packet(3, Buffer.concat([words(5, 0), png])));
+  assert.match(errors[0].message, /Unsupported desktop tile/);
+  assert.match(errors[1].message, /Invalid desktop JPEG header/);
+  await frame.accept(packet(3, Buffer.concat([words(0, 0), createCanvas(40, 1).toBuffer('image/png')])));
+  assert.match(errors[2].message, /tile exceeds/);
+  assert.match(errors[3].message, /tile exceeds/);
+  assert.equal(frame.revision, 2);
+});
+
+test('desktop copy accepts exact bounds and rejects rectangles outside either edge', async () => {
+  const frame = new Framebuffer(), errors = [];
+  frame.on('decodeError', error => errors.push(error));
+  await frame.accept(packet(7, words(12, 8)));
+  await frame.accept(packet(4, words(10, 6, 0, 0, 2, 2)));
+  assert.equal(frame.revision, 1);
+  await frame.accept(packet(4, words(11, 0, 0, 0, 2, 2)));
+  await frame.accept(packet(4, words(0, 0, 0, 7, 2, 2)));
+  await frame.accept(packet(4, words(0, 0, 0, 0, 0, 2)));
+  assert.equal(errors.length, 3);
+  for (const error of errors) assert.match(error.message, /copy rectangle exceeds/);
+  assert.equal(frame.revision, 1);
+});

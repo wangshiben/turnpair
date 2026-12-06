@@ -89,9 +89,8 @@ export function gamepadStartScript({ id, platform, files, cached = false }) {
     hash,
     files: files.map((file) => ({
       name: file.name,
-      ...(cached
-        ? { sha256: createHash('sha256').update(file.bytes).digest('hex') }
-        : { base64: file.bytes.toString('base64') }),
+      sha256: createHash('sha256').update(file.bytes).digest('hex'),
+      ...(cached ? {} : { base64: file.bytes.toString('base64') }),
     })),
   };
   return `${startGamepad}(${JSON.stringify(args)});`;
@@ -151,7 +150,7 @@ export class GamepadBridge extends EventEmitter {
   status(session, viewer) {
     const activeGamepad = this.active.get(session.id);
     return {
-      available: ['win32', 'linux'].includes(session.desktop.platform),
+      available: session.desktop.platform === 'linux',
       platform: session.desktop.platform,
       state: activeGamepad?.state || 'idle',
       id: activeGamepad?.id,
@@ -171,7 +170,13 @@ export class GamepadBridge extends EventEmitter {
   async start(session, actor, generation, viewer) {
     session.check(actor, generation);
     if (actor.role !== 'human') throw new HttpError(403, 'human_required', '手柄转发需人工控制');
-    if (!['win32', 'linux'].includes(session.desktop.platform))
+    if (session.desktop.platform === 'win32')
+      throw new HttpError(
+        409,
+        'gamepad_staging_unsupported',
+        'Windows 手柄暂不可用：需要经过验证的安全安装路径。'
+      );
+    if (session.desktop.platform !== 'linux')
       throw new HttpError(409, 'gamepad_unsupported', '当前平台不支持虚拟手柄');
     if (
       [...this.active.values()].some(
@@ -203,10 +208,7 @@ export class GamepadBridge extends EventEmitter {
       generation,
     });
     try {
-      const names =
-        session.desktop.platform === 'win32'
-          ? ['SharedDesktopGamepad.exe', 'ViGEmClient.dll']
-          : ['shared-desktop-gamepad-linux-x64'];
+      const names = ['shared-desktop-gamepad-linux-x64'];
       const files = await Promise.all(
         names.map(async (name) => ({
           name,

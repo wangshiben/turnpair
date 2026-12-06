@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 
 try {
     $info = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'build-info.json') -Raw | ConvertFrom-Json
+    if ($info.serviceName -cne 'SharedDesktopAgent') { throw 'Unexpected service identity in build-info.json.' }
     $agent = Join-Path $PSScriptRoot 'SharedDesktopAgent.exe'
     $architecture = $env:PROCESSOR_ARCHITEW6432
     if (-not $architecture) { $architecture = $env:PROCESSOR_ARCHITECTURE }
@@ -18,7 +19,7 @@ try {
             Write-Host ('Service: ' + $service.Name + ' / ' + $service.Status)
             $details = Get-CimInstance Win32_Service -Filter ("Name='" + $info.serviceName + "'")
             Write-Host ('Service account: ' + $details.StartName)
-        } else { Write-Host 'Service: not installed. Run install.cmd first.' }
+        } else { Write-Host 'Service: not installed. Ask the operator which deployment mode is approved.' }
         $failed = $false
         foreach ($address in @($info.agentUrl, $info.webUrl)) {
             $uri = [Uri]$address
@@ -44,9 +45,7 @@ try {
 
     $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        $arguments = '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" -Action ' + $Action
-        $elevated = Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $arguments -Wait -PassThru
-        exit $elevated.ExitCode
+        throw 'This service action needs a terminal explicitly opened as administrator. No automatic elevation was performed.'
     }
 
     if ((Get-FileHash -LiteralPath $agent -Algorithm SHA256).Hash -ne $info.executableSha256) {
@@ -55,10 +54,16 @@ try {
     $existing = Get-Service -Name $info.serviceName -ErrorAction SilentlyContinue
     if ($Action -eq 'Install') {
         if ($existing) { throw ('Service ' + $info.serviceName + ' already exists. Uninstall this test agent before reinstalling.') }
+        Write-Host ('Agent endpoint: ' + $info.agentUrl)
+        Write-Host 'This installs a persistent remote-management service that starts with Windows. Use only on an authorized machine.'
+        if ((Read-Host 'Type INSTALL to confirm the service installation') -cne 'INSTALL') {
+            throw 'Service installation cancelled.'
+        }
         if ($info.nativeVideo) {
-            $capture = Join-Path $PSScriptRoot $info.nativeVideo.filename
+            if ($info.nativeVideo.filename -cne 'SharedDesktopCapture.exe' -or $info.nativeVideo.sha256 -cnotmatch '^[a-f0-9]{64}$') { throw 'Invalid native capture manifest.' }
+            if ($info.nativeVideo.installedFilename -cne ('capture-' + $info.nativeVideo.sha256.Substring(0, 16) + '.exe')) { throw 'Native capture destination does not match the checksum.' }
+            $capture = Join-Path $PSScriptRoot 'SharedDesktopCapture.exe'
             if ((Get-FileHash -LiteralPath $capture -Algorithm SHA256).Hash -ne $info.nativeVideo.sha256) { throw 'Native capture checksum mismatch.' }
-            if ($info.nativeVideo.installedFilename -notmatch '^capture-[a-f0-9]{16}\.exe$') { throw 'Invalid native capture manifest.' }
             $captureDirectory = Join-Path $env:ProgramFiles 'SharedDesktopAgent\native-video'
             New-Item -ItemType Directory -Force -Path $captureDirectory | Out-Null
             & "$env:SystemRoot\System32\icacls.exe" $captureDirectory '/inheritance:r' '/grant:r' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null

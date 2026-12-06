@@ -935,9 +935,63 @@ function attach(state) {
     if (!intentionalClose && current?.id === state.id) retryConnection(state);
   };
 }
+let gatewaySettings = null;
+let localDesktopOnline = false;
+let gatewaySaving = false;
+function showGatewaySettings() {
+  const local = $('local-desktop-enable');
+  const downloads = $('agent-downloads-enable');
+  if (!gatewaySaving) {
+    local.checked = gatewaySettings?.localDesktop === 'auto';
+    downloads.checked = gatewaySettings?.agentDownloads === true;
+  }
+  local.disabled = gatewaySaving || !gatewaySettings?.localDesktopConfigured;
+  downloads.disabled = gatewaySaving || !gatewaySettings;
+  $('mark-local-desktop').disabled =
+    gatewaySaving ||
+    !gatewaySettings ||
+    !$('device').value ||
+    (gatewaySettings.localDesktopConfigured && gatewaySettings.localDesktop === 'off');
+  $('windows-download').classList.toggle('hidden', gatewaySettings?.agentDownloads !== true);
+  $('gateway-config-status').textContent = !gatewaySettings
+    ? '设置暂不可用'
+    : !gatewaySettings.localDesktopConfigured
+      ? '未登记网关本机桌面，不会连接'
+      : gatewaySettings.localDesktop === 'off'
+        ? '网关本机桌面已停用'
+        : localDesktopOnline
+          ? '网关本机桌面在线，等待手动连接'
+          : '网关本机桌面未上线';
+}
+async function saveGatewaySettings(patch) {
+  if (gatewaySaving) return;
+  gatewaySaving = true;
+  showGatewaySettings();
+  try {
+    gatewaySettings = await api('/gateway/settings', { method: 'PUT', body: JSON.stringify(patch) });
+    await refreshDevices();
+  } catch (error) {
+    notice(error.message);
+  } finally {
+    gatewaySaving = false;
+    showGatewaySettings();
+  }
+}
+$('local-desktop-enable').onchange = (event) =>
+  saveGatewaySettings({ localDesktop: event.target.checked ? 'auto' : 'off' });
+$('agent-downloads-enable').onchange = (event) =>
+  saveGatewaySettings({ agentDownloads: event.target.checked });
+$('mark-local-desktop').onclick = () => {
+  const selected = devices.find((device) => device.id === $('device').value);
+  if (!selected) return;
+  if (window.confirm('确认「' + selected.name + '」是网关所在宿主机上已获授权的桌面？此操作不会开始采集。'))
+    return saveGatewaySettings({ localDesktopNodeId: selected.id });
+};
+$('device').addEventListener('change', showGatewaySettings);
 async function refreshDevices() {
   const result = await api('/devices');
   devices = result.devices;
+  localDesktopOnline = result.localDesktopOnline === true;
   const onlineCount = devices.filter((device) => device.online).length;
   $('device-count').textContent = devices.length
     ? `${onlineCount} 台在线 · 共 ${devices.length} 台设备`
@@ -960,9 +1014,18 @@ async function refreshDevices() {
   if (devices.some((d) => d.id === selected && d.online)) $('device').value = selected;
   else $('device').value = devices.find((d) => d.online)?.id || '';
   $('connect').disabled = !$('device').value;
+  showGatewaySettings();
 }
 async function enter() {
   me = await api('/me');
+  gatewaySettings = null;
+  showGatewaySettings();
+  void api('/gateway/settings')
+    .then((value) => {
+      gatewaySettings = value;
+      showGatewaySettings();
+    })
+    .catch(() => showGatewaySettings());
   document.body.classList.add('authenticated');
   $('login').classList.add('hidden');
   $('workspace').classList.remove('hidden');

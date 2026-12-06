@@ -2,7 +2,10 @@
 (function startGamepad(args) {
   var id = args.id,
     agent = require('MeshAgent'),
-    active;
+    active,
+    fs,
+    directory,
+    executable;
   function report(v) {
     v.id = id;
     return agent.SendCommand({
@@ -26,6 +29,18 @@
       active.traceReceives = [];
       active.traceDropped = 0;
     }
+  }
+  function removeStaging() {
+    if (!directory) return;
+    // Only remove this lease's expected file and newly created directory; never delete a tree recursively.
+    try {
+      if (executable) fs.unlinkSync(executable);
+    } catch (ignore) {}
+    try {
+      fs.rmdirSync(directory);
+    } catch (ignore) {}
+    executable = null;
+    directory = null;
   }
   function clearTimers(activeGamepad) {
     try {
@@ -105,37 +120,78 @@
       global._sharedDesktopGamepadInput1 = true;
     }
 
-    var fs = require('fs'),
-      windows = args.platform === 'win32',
-      separator = windows ? '\\' : '/';
-    var base = windows
-      ? process.env.ProgramFiles + separator + 'SharedDesktopAgent'
-      : '/var/tmp/shared-desktop-gamepad';
-    if (!fs.existsSync(base)) fs.mkdirSync(base);
-    var directory = base + separator + 'gamepad-' + args.hash;
-    if (!fs.existsSync(directory)) fs.mkdirSync(directory);
-    for (var fileIndex = 0; fileIndex < args.files.length; fileIndex++) {
-      var file = args.files[fileIndex],
-        filename = directory + separator + file.name;
-      if (args.cached) {
-        if (
-          !fs.existsSync(filename) ||
-          require('SHA256Stream')
-            .create()
-            .syncHash(fs.readFileSync(filename))
-            .toString('hex')
-            .toLowerCase() !== file.sha256
-        ) {
-          report({ type: 'assets-needed' });
-          return;
-        }
-      } else {
-        fs.writeFileSync(filename, Buffer.from(file.base64, 'base64'));
-      }
+    // Pinned MeshAgent's Windows fs cannot prove DACL/owner or detect reparse points.
+    // Do not transfer or launch components through this path on Windows.
+    if (args.platform === 'win32') {
+      report({
+        type: 'error',
+        code: 'gamepad_staging_unsupported',
+        message: 'Windows gamepad staging requires a verified protected installer.',
+      });
+      return;
     }
-    var executable = directory + separator + args.files[0].name;
-    if (!windows) fs.chmodSync(executable, 448);
-    var child = require('child_process').execFile(executable, [args.files[0].name], {});
+
+    if (
+      args.platform !== 'linux' ||
+      !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id) ||
+      !Array.isArray(args.files) ||
+      args.files.length !== 1 ||
+      args.files[0].name !== 'shared-desktop-gamepad-linux-x64' ||
+      !/^[a-f0-9]{64}$/.test(args.files[0].sha256)
+    )
+      throw new Error('Invalid Linux gamepad asset manifest');
+    if (args.cached) {
+      // Never reuse a binary from a previous lease.
+      report({ type: 'assets-needed' });
+      return;
+    }
+
+    var file = args.files[0];
+    if (typeof file.base64 !== 'string' || !file.base64.length || file.base64.length > 699052)
+      throw new Error('Invalid Linux gamepad asset size');
+    var bytes = Buffer.from(file.base64, 'base64'),
+      sha = require('SHA256Stream').create();
+    if (
+      !bytes.length ||
+      bytes.length > 524288 ||
+      sha.syncHash(bytes).toString('hex').toLowerCase() !== file.sha256
+    )
+      throw new Error('Linux gamepad transfer integrity check failed');
+    fs = require('fs');
+    var parents = ['/', '/var', '/var/tmp'];
+    for (var parentIndex = 0; parentIndex < parents.length; parentIndex++) {
+      var info = fs.statSync(parents[parentIndex]);
+      if (
+        info.uid !== 0 ||
+        typeof info.mode !== 'number' ||
+        (info.mode & 61440) !== 16384 ||
+        ((info.mode & 18) !== 0 && (parentIndex !== 2 || (info.mode & 512) === 0))
+      )
+        throw new Error('Linux gamepad temporary root is not protected');
+    }
+
+    // Non-recursive mkdir in pinned Duktape throws on EEXIST. The random lease id comes from the gateway,
+    // and the sticky root prevents other users from replacing the private directory once created.
+    var fresh = '/var/tmp/shared-desktop-gamepad-' + id;
+    fs.mkdirSync(fresh, 448);
+    directory = fresh;
+    var privateDir = fs.statSync(directory);
+    if (typeof privateDir.uid !== 'number' || (privateDir.mode & 61951) !== 16832)
+      throw new Error('Linux gamepad staging directory is not private');
+    executable = directory + '/' + file.name;
+    fs.writeFileSync(executable, bytes);
+    var disk = fs.statSync(executable);
+    if (
+      disk.uid !== privateDir.uid ||
+      (disk.mode & 61440) !== 32768 ||
+      disk.size !== bytes.length ||
+      sha.syncHash(fs.readFileSync(executable)).toString('hex').toLowerCase() !== file.sha256
+    )
+      throw new Error('Linux gamepad staged integrity check failed');
+    fs.chmodSync(executable, 448);
+    if ((fs.statSync(executable).mode & 511) !== 448)
+      throw new Error('Linux gamepad permissions could not be restricted');
+    var child = require('child_process').execFile(executable, [file.name], {});
     active = {
       id: id,
       child: child,
@@ -148,6 +204,7 @@
     active.finish = function (code) {
       if (active.closed) return;
       active.closed = true;
+      removeStaging();
       flushTrace();
       if (global._sharedDesktopGamepad === active) delete global._sharedDesktopGamepad;
       clearTimers(active);
@@ -226,6 +283,7 @@
       } catch (ignore) {}
       if (active.finish) active.finish();
     }
+    removeStaging();
     report({ type: 'error', code: 'launch_failed', message: String(e).substring(0, 300) });
   }
 });

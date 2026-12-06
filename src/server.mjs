@@ -23,6 +23,7 @@ import { NativeVideoBridge } from './native-video.mjs';
 import { ManagementProxy, managementPath } from './management-proxy.mjs';
 import { OpenAIComputerAgent } from './ai-agent.mjs';
 import { ModelCheckpoints } from './model-checkpoints.mjs';
+import { GatewaySettings } from './gateway-settings.mjs';
 
 const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
 const publicFiles = {
@@ -59,6 +60,13 @@ export function createGateway(config, dependencies = {}) {
     dependencies.video ||
     (config.videoBackend === 'legacy' ? new VideoBridge(config) : new NativeVideoBridge(config, mesh));
   const management = new ManagementProxy(config);
+  const settings = new GatewaySettings(config.gatewaySettingsFile);
+  const localNodeId = () => settings.current.localDesktopNodeId || config.localDesktopNodeId;
+  const isLocal = (nodeId) => Boolean(localNodeId()) && nodeId === localNodeId();
+  const isLocalDisabled = (nodeId) => isLocal(nodeId) && settings.current.localDesktop === 'off';
+  const requireLocalAvailable = (nodeId) => {
+    if (isLocalDisabled(nodeId)) throw new HttpError(403, 'local_desktop_disabled', '网关本机桌面已停用');
+  };
   const sessions = new Map(),
     streams = new Map(),
     creating = new Map(),
@@ -424,6 +432,47 @@ export function createGateway(config, dependencies = {}) {
       }
       if (url.pathname.startsWith('/api/')) {
         const actor = authenticate(req);
+        if (url.pathname === '/api/gateway/settings') {
+          human(actor);
+          if (method === 'GET') {
+            return json(res, 200, {
+              ...(await settings.read()),
+              localDesktopConfigured: Boolean(localNodeId()),
+            });
+          }
+          if (method === 'PUT') {
+            if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || ''))
+              throw new HttpError(415, 'json_required', 'Settings require application/json');
+            const patch = await body(req, 1024);
+            if (typeof patch.localDesktopNodeId === 'string') {
+              await settings.read();
+              if (!(await mesh.devices()).some((device) => device.id === patch.localDesktopNodeId))
+                throw new HttpError(404, 'device_not_found', '请先在设备管理中登记这台设备');
+            }
+            const value = await settings.update(patch, {
+              beforeWrite(next, current) {
+                const previousId = current.localDesktopNodeId || config.localDesktopNodeId;
+                const nextId = next.localDesktopNodeId || config.localDesktopNodeId;
+                if (previousId && previousId !== nextId && current.localDesktop === 'off')
+                  throw new HttpError(409, 'local_desktop_disabled', '停用期间不能更换网关本机设备');
+              },
+              afterWrite(applied) {
+                if (applied.localDesktop !== 'off') return;
+                for (const session of sessions.values()) {
+                  if (!isLocal(session.desktop.nodeId)) continue;
+                  sessions.delete(session.id);
+                  session.close();
+                }
+              },
+            });
+            log('gateway_settings_changed', { actor: actor.id, keys: Object.keys(patch) });
+            return json(res, 200, {
+              ...value,
+              localDesktopConfigured: Boolean(localNodeId()),
+            });
+          }
+          throw new HttpError(405, 'method_not_allowed', 'Unsupported settings operation');
+        }
         const downloads = {
           '/api/downloads/windows-x64.zip': ['shared-desktop-windows-x64.zip', 'application/zip'],
           '/api/downloads/windows-x64.exe': [
@@ -437,6 +486,8 @@ export function createGateway(config, dependencies = {}) {
         };
         if (method === 'GET' && downloads[url.pathname]) {
           human(actor);
+          if (!(await settings.read()).agentDownloads)
+            throw new HttpError(403, 'agent_downloads_disabled', '请先由操作员在网关设置中开启被控端下载');
           const [filename, contentType] = downloads[url.pathname];
           let file;
           try {
@@ -446,7 +497,7 @@ export function createGateway(config, dependencies = {}) {
               throw new HttpError(
                 404,
                 'package_not_built',
-                'Windows 包尚未生成，请先运行 npm run build:windows。'
+                'Windows 服务包尚未生成，请按被控端分发说明准备测试包。'
               );
             throw error;
           }
@@ -554,8 +605,14 @@ export function createGateway(config, dependencies = {}) {
             streamFps: config.streamFps,
             httpsPort: config.httpsPort || (config.tls ? config.port : null),
           });
-        if (url.pathname === '/api/devices' && method === 'GET')
-          return json(res, 200, { devices: await mesh.devices() });
+        if (url.pathname === '/api/devices' && method === 'GET') {
+          await settings.read();
+          const all = await mesh.devices();
+          return json(res, 200, {
+            devices: all.filter((device) => !isLocalDisabled(device.id)),
+            localDesktopOnline: all.some((device) => isLocal(device.id) && device.online),
+          });
+        }
         if (url.pathname === '/api/metrics' && method === 'GET') return json(res, 200, metricsStatus());
         if (url.pathname === '/api/sessions' && method === 'GET')
           return json(res, 200, { sessions: [...sessions.values()].map((s) => s.status()) });
@@ -563,6 +620,8 @@ export function createGateway(config, dependencies = {}) {
           const { nodeId } = await body(req);
           if (typeof nodeId !== 'string' || !/^node\/[^/]*\/[^/]+$/.test(nodeId))
             throw new HttpError(400, 'invalid_node', 'nodeId must be the full MeshCentral node ID');
+          await settings.read();
+          requireLocalAvailable(nodeId);
           let existing = [...sessions.values()].find((s) => s.desktop.nodeId === nodeId);
           if (existing?.desktop.state === 'disconnected' && !creating.has(nodeId)) {
             existing.close();
@@ -571,8 +630,13 @@ export function createGateway(config, dependencies = {}) {
           }
           if (existing) {
             if (creating.has(nodeId)) await creating.get(nodeId);
+            requireLocalAvailable(nodeId);
+            if (existing.closed) throw new HttpError(409, 'session_closed', 'Desktop session was closed');
             return json(res, 200, existing.status());
           }
+          human(actor);
+          if (creating.has(nodeId))
+            throw new HttpError(409, 'desktop_connecting', '请等待上一条桌面连接结束');
           if (sessions.size >= config.maxSessions)
             throw new HttpError(409, 'session_limit', 'Close another desktop session first');
           const desktop = makeDesktop(nodeId);
@@ -585,12 +649,14 @@ export function createGateway(config, dependencies = {}) {
               if (!device)
                 throw new HttpError(404, 'device_not_found', 'Device not found or account lacks access');
               if (!device.online) throw new HttpError(409, 'device_offline', 'MeshAgent is offline');
+              requireLocalAvailable(nodeId);
+              if (session.closed) throw new HttpError(409, 'session_closed', 'Desktop session was closed');
               desktop.platform =
                 device.agentId === 4 || /Windows/i.test(device.os || '') ? 'win32' : 'linux';
               await desktop.connect();
               updateCapture(session);
             } catch (error) {
-              session.close();
+              if (!session.closed) session.close();
               sessions.delete(session.id);
               throw error;
             } finally {
@@ -599,6 +665,7 @@ export function createGateway(config, dependencies = {}) {
           })();
           creating.set(nodeId, connecting);
           await connecting;
+          if (session.closed) throw new HttpError(409, 'session_closed', 'Desktop session was closed');
           return json(res, 201, session.status());
         }
         const videoMatch = url.pathname.match(

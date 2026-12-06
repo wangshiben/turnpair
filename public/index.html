@@ -26,10 +26,19 @@
             <label for="device">选择设备</label><select id="device"><option value="">正在获取设备…</option></select>
             <button id="connect" class="primary wide">连接桌面 <span>→</span></button>
             <p id="device-count" class="small subtle">正在查找在线设备…</p>
-            <div class="device-links"><a id="mesh-link" class="enroll" target="_blank" rel="noreferrer">设备管理 ↗</a><a id="windows-download" class="enroll" href="/api/downloads/windows-x64.zip" download>下载被控端 ↓</a></div>
+            <div class="device-links"><a id="mesh-link" class="enroll" target="_blank" rel="noreferrer">设备管理 ↗</a><a id="windows-download" class="enroll hidden" href="/api/downloads/windows-x64.zip" download>下载 Windows 服务包 ↓</a></div>
             <a id="https-workspace" class="enroll hidden">切换到 HTTPS 工作台 · 手柄 / 剪贴板 ↗</a>
             <p id="device-help" class="small subtle">在设备管理中添加设备，安装后即可连接。</p>
           </section>
+          <details class="panel">
+            <summary>网关设置</summary>
+            <p id="gateway-config-status" class="small subtle" aria-live="polite">正在读取配置…</p>
+            <label class="checkbox-label"><input id="local-desktop-enable" type="checkbox" disabled>允许连接已登记的网关本机桌面</label>
+            <p class="small subtle">只检查已登记设备是否在线，不自动截图或安装。关闭后会结束本机桌面会话。</p>
+            <button type="button" id="mark-local-desktop" class="quiet" disabled>将上方已选设备标记为本机</button>
+            <label class="checkbox-label"><input id="agent-downloads-enable" type="checkbox" disabled>允许已登录操作员下载 Windows 服务包</label>
+            <p class="small subtle">默认关闭。不对匿名访客开放；服务安装需要明确授权。</p>
+          </details>
           <section class="panel control-panel"><div class="panel-heading"><h2>会话控制</h2><span id="owner-dot" class="dot"></span></div>
             <div id="owner-label" class="owner-label">等待连接</div><p id="owner-help" class="small subtle">连接后可在人与模型之间切换。</p>
             <div class="control-buttons"><button id="take" class="primary" disabled>我来接管</button><button id="handoff" disabled>交给模型</button></div>

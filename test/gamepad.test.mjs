@@ -301,12 +301,12 @@ test('capture is off unless armed, expires, and enforces its disk limit', async 
 
 async function fixture(t) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'gamepad-test-'));
-  for (const name of ['SharedDesktopGamepad.exe', 'ViGEmClient.dll']) await fs.writeFile(path.join(directory, name), Buffer.alloc(128));
+  for (const name of ['shared-desktop-gamepad-linux-x64']) await fs.writeFile(path.join(directory, name), Buffer.alloc(128));
   const mesh = new EventEmitter(); mesh.commands = []; mesh.connect = async () => {};
   mesh.agentConsole = async (nodeId, source) => mesh.commands.push({ nodeId, source });
   mesh.send = command => mesh.commands.push({nodeId:command.nodeid,command});
   const bridge = new GamepadBridge({ releaseDirectory: directory, gamepadTraceDirectory: path.join(directory, 'trace') }, mesh);
-  const desktop = new EventEmitter(); Object.assign(desktop, { nodeId:'node//windows', platform:'win32', state:'connected', frame:{canvas:{width:1920,height:1080}}, input:{releaseAll(){}} });
+  const desktop = new EventEmitter(); Object.assign(desktop, { nodeId:'node//linux', platform:'linux', state:'connected', frame:{canvas:{width:1920,height:1080}}, input:{releaseAll(){}} });
   const actor = {id:'operator',role:'human'}, session = new DesktopSession(desktop, actor), viewer = {};
   session.on('state', () => bridge.sessionChanged(session));
   const sample = (value, nodeid=desktop.nodeId) => mesh.emit('agentConsole', {nodeid, value:'SHARED_DESKTOP_GAMEPAD '+JSON.stringify({id:bridge.active.get(session.id).id,...value})});
@@ -479,66 +479,127 @@ test('suspended and stalled input stays neutral on the same device, resumes fres
   session.setOwner('model',actor,session.generation);
   assert.equal(bridge.status(session).state,'stopped');assert.equal(bridge.active.get(session.id).stopReason,'control-changed');
 });
-test('fixed Agent receiver writes pinned components and blocks input after stop, including delayed old reports', () => {
-  const id=randomUUID(),writes=[],packets=[],samples=[],handlers=[];
-  const child=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter();child.stdin={write:packet=>packets.push(packet)};child.kill=()=>{};
-  const context={global:{},Buffer,Date,process:{platform:'win32',env:{ProgramFiles:'C:\\Program Files'}},setInterval:()=>1,clearInterval(){},setTimeout:()=>1,clearTimeout(){},require(name){
-    if(name==='MeshAgent')return {SendCommand:value=>samples.push(value),AddCommandHandler:handler=>handlers.push(handler)};
-    if(name==='fs')return {existsSync:()=>false,mkdirSync:()=>{},writeFileSync:(file,bytes)=>writes.push({file,bytes})};
-    if(name==='child_process')return {execFile:(file,args)=>{assert.match(file,/^C:\\Program Files\\SharedDesktopAgent\\gamepad-[a-f0-9]{16}\\SharedDesktopGamepad.exe$/);assert.equal(args[0],'SharedDesktopGamepad.exe');return child;}};
-    throw Error(name);
-  }};
-  vm.runInNewContext(gamepadStartScript({id,platform:'win32',files:[{name:'SharedDesktopGamepad.exe',bytes:Buffer.from('MZ')},{name:'ViGEmClient.dll',bytes:Buffer.from('MZdll')}]}),context);
-  assert.equal(writes.length,2);assert.equal(writes[1].bytes.toString(),'MZdll');
-  const report=command=>handlers.forEach(handler=>handler({rights:24,sessionid:'mesh-session',...command}));
-  report(gamepadReportCommand(id,normalizeGamepad({...neutral,buttons:0x1000})));assert.equal(packets.length,1);
-  vm.runInNewContext(gamepadStopScript(randomUUID()),context);assert.equal(packets.length,1);
-  vm.runInNewContext(gamepadStopScript(id),context);assert.equal(packets[1][3],2);
-  report(gamepadReportCommand(id,normalizeGamepad(neutral)));assert.equal(packets.length,2);
-  child.emit('exit');assert.equal(context.global._sharedDesktopGamepad,undefined);
-});
+const linuxGamepadBytes = Buffer.from('synthetic Linux helper');
+const linuxGamepadFiles = [{ name: 'shared-desktop-gamepad-linux-x64', bytes: linuxGamepadBytes }];
 
-// MeshAgent 在清理已过期的计时器时会抛出异常，行为与 Node 不同。
+// Model only the fs subset verified in the pinned Duktape implementation.
 function agentLifecycleFixture() {
-  const timers = new Map(), children = [], samples = [], handlers = [], writes=[];
+  const timers = new Map(), children = [], samples = [], handlers = [], writes = [], files = new Map();
+  const dirs = new Map([['/', 16877], ['/var', 16877], ['/var/tmp', 17407]]);
+  const removed = [];
+  const disk = {
+    statSync(file) {
+      if (dirs.has(file)) return { uid: 0, mode: dirs.get(file) };
+      if (files.has(file)) return { uid: 0, mode: files.get(file).mode, size: files.get(file).bytes.length };
+      throw new Error('ENOENT');
+    },
+    mkdirSync(file, mode) {
+      assert.equal(mode, 448);
+      if (dirs.has(file)) throw new Error('EEXIST');
+      dirs.set(file, 16384 + mode);
+    },
+    writeFileSync(file, bytes) {
+      assert.ok(dirs.has(file.slice(0, file.lastIndexOf('/'))));
+      files.set(file, { mode: 33188, bytes });
+      writes.push({ file, bytes });
+    },
+    readFileSync(file) { return files.get(file).bytes; },
+    chmodSync(file, mode) { files.get(file).mode = 32768 + mode; },
+    unlinkSync(file) { files.delete(file); removed.push(file); },
+    rmdirSync(file) { dirs.delete(file); removed.push(file); },
+  };
   const schedule = (callback, kind) => { const timer = { callback, kind }; timers.set(timer, timer); return timer; };
   const clear = (timer, kind) => {
     assert.equal(timers.get(timer)?.kind, kind, 'expired or invalid Agent timer'); timers.delete(timer);
   };
-  const context = { global: {}, Buffer, Date, process: { platform: 'win32', env: { ProgramFiles: 'C:\\Program Files' } },
+  const context = { global: {}, Buffer, Date, process: { platform: 'linux' },
     setInterval: callback => schedule(callback, 'interval'), clearInterval: timer => clear(timer, 'interval'),
     setTimeout: callback => schedule(callback, 'timeout'), clearTimeout: timer => clear(timer, 'timeout'),
     require(name) {
-      if (name === 'MeshAgent') return { SendCommand: message => samples.push(JSON.parse(message.value.slice('SHARED_DESKTOP_GAMEPAD '.length))),AddCommandHandler:handler=>handlers.push(handler) };
-      if (name === 'fs') return { existsSync: () => true,writeFileSync:(...args)=>writes.push(args),readFileSync:file=>Buffer.from(file.endsWith('.dll')?'MZdll':'MZ') };
+      if (name === 'MeshAgent') return { SendCommand: message => samples.push(JSON.parse(message.value.slice('SHARED_DESKTOP_GAMEPAD '.length))), AddCommandHandler:handler=>handlers.push(handler) };
+      if (name === 'fs') return disk;
       if (name === 'SHA256Stream') return {create:()=>({syncHash:bytes=>({toString:()=>createHash('sha256').update(bytes).digest('hex').toUpperCase()})})};
-      if (name === 'child_process') return { execFile() {
+      if (name === 'child_process') return { execFile(file, args) {
+        assert.match(file, /^\/var\/tmp\/shared-desktop-gamepad-[a-f0-9-]{36}\/shared-desktop-gamepad-linux-x64$/);
+        assert.equal(args[0], 'shared-desktop-gamepad-linux-x64');
+        assert.equal(disk.statSync(file).mode & 511, 448);
         const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
         child.packets=[];child.stdin = { write:packet=>child.packets.push(packet) }; child.kill = () => child.emit('exit', 1); children.push(child); return child;
       } };
       throw Error(name);
     } };
-  const start = (cached=false) => {
-    const id = randomUUID();
-    vm.runInNewContext(gamepadStartScript({ id, cached,platform: 'win32', files: [
-      { name: 'SharedDesktopGamepad.exe', bytes: Buffer.from('MZ') }, { name: 'ViGEmClient.dll', bytes: Buffer.from('MZdll') },
-    ] }), context);
-    return { id, child: children.at(-1) };
+  const start = (cached=false, id=randomUUID(), edit = script => script) => {
+    const count = children.length;
+    vm.runInNewContext(edit(gamepadStartScript({ id, cached, platform: 'linux', files: linuxGamepadFiles })), context);
+    return { id, child: children.length > count ? children.at(-1) : undefined };
   };
-  return { context, samples, timers, start, handlers, writes,
+  return { context, samples, timers, start, handlers, writes, dirs, disk, removed,
     report(command,extra={}){for(const handler of handlers)handler({rights:24,sessionid:'mesh-session',...command,...extra});},
     stop(id) { vm.runInNewContext(gamepadStopScript(id), context); },
     expire(timer) { assert.ok(timers.delete(timer)); timer.callback(); },
   };
 }
 
-test('cached startup verifies component hashes and requests installation if a component changed',()=>{
-  const f=agentLifecycleFixture(),first=f.start(true);
-  assert.ok(first.child,'verified assets can start without a binary transfer');assert.equal(f.writes.length,0);first.child.emit('exit',0);
-  const original=f.context.require;
-  f.context.require=name=>name==='fs'?{existsSync:()=>true,readFileSync:()=>Buffer.from('changed')}:original(name);
-  f.start(true);assert.equal(f.samples.at(-1).type,'assets-needed');
-  assert.equal(f.context.global._sharedDesktopGamepad,undefined,'unverified components cannot launch');
+test('Linux Agent never reuses assets, stages only verified bytes for one lease and removes them on exit', () => {
+  const f = agentLifecycleFixture(), id = randomUUID();
+  assert.equal(f.start(true, id).child, undefined);
+  assert.equal(f.samples.at(-1).type, 'assets-needed');
+  assert.equal(f.writes.length, 0);
+  const first = f.start(false, id);
+  assert.ok(first.child);
+  assert.deepEqual(f.writes[0].bytes, linuxGamepadBytes);
+  first.child.emit('exit', 0);
+  assert.deepEqual(f.removed, [f.writes[0].file, f.writes[0].file.slice(0, f.writes[0].file.lastIndexOf('/'))]);
+  assert.equal(f.context.global._sharedDesktopGamepad, undefined);
+});
+
+test('Linux Agent refuses a pre-existing lease directory or unprotected root without writing/cleaning it', () => {
+  const f = agentLifecycleFixture(), id = randomUUID(), staged = '/var/tmp/shared-desktop-gamepad-' + id;
+  f.dirs.set(staged, 16832);
+  assert.equal(f.start(false, id).child, undefined);
+  assert.equal(f.samples.at(-1).type, 'error');
+  assert.equal(f.dirs.get(staged), 16832);
+  f.dirs.set('/var/tmp', 16895); // world writable, not sticky
+  assert.equal(f.start().child, undefined);
+  assert.match(f.samples.at(-1).message, /not protected/);
+  assert.equal(f.writes.length, 0);
+  assert.equal(f.removed.length, 0);
+});
+
+test('Linux Agent rejects altered transferred bytes before writing and changed staged bytes before launch', () => {
+  const f = agentLifecycleFixture();
+  assert.equal(f.start(false, undefined, script => script.replace(linuxGamepadBytes.toString('base64'), Buffer.from('altered').toString('base64'))).child, undefined);
+  assert.match(f.samples.at(-1).message, /transfer integrity/);
+  assert.equal(f.writes.length, 0);
+  f.disk.readFileSync = () => Buffer.from('changed after writing');
+  assert.equal(f.start().child, undefined);
+  assert.match(f.samples.at(-1).message, /staged integrity/);
+  assert.equal(f.removed.length, 2);
+});
+
+test('Gateway does not advertise or send gamepad components to Windows', async t => {
+  const { bridge, session, actor, viewer, mesh } = await fixture(t);
+  session.desktop.platform = 'win32';
+  assert.equal(bridge.status(session).available, false);
+  await assert.rejects(bridge.start(session, actor, session.generation, viewer), { code: 'gamepad_staging_unsupported' });
+  assert.equal(mesh.commands.length, 0);
+});
+
+test('Windows Agent fails closed before reading, writing, or launching any gamepad helper', () => {
+  const f = agentLifecycleFixture(), original = f.context.require;
+  f.context.process.platform = 'win32';
+  f.context.require = name => {
+    assert.equal(name, 'MeshAgent');
+    return original(name);
+  };
+  for (const cached of [true, false]) {
+    vm.runInNewContext(gamepadStartScript({ id: randomUUID(), cached, platform: 'win32', files: [
+      { name: 'SharedDesktopGamepad.exe', bytes: Buffer.from('MZ') },
+      { name: 'ViGEmClient.dll', bytes: Buffer.from('MZdll') },
+    ] }), f.context);
+    assert.equal(f.samples.at(-1).code, 'gamepad_staging_unsupported');
+  }
+  assert.equal(f.writes.length, 0);
 });
 
 test('fixed data receiver rejects missing rights, changed connections, malformed packets and delayed old controller input', () => {
