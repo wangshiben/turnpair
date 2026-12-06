@@ -1,0 +1,25 @@
+# 统一差异补丁用单个空格表示空白上下文行。
+patches/**/*.patch whitespace=-blank-at-eol
+
+# 逐字保留上游工具链的通知文件，包括其中的空白字符。
+licenses/GCC-MinGW-runtime.txt -whitespace
+licenses/MinGW-w64.txt -whitespace
+
+# 各子模块自行定义通知文件的检出规则，独立克隆时也能保留原始字节。
+
+# 统一 Windows 和 Linux 检出的源码换行，保证检查结果一致。
+*.js text eol=lf
+*.mjs text eol=lf
+*.json text eol=lf
+
+LICENSE text eol=lf
+NOTICE text eol=lf
+
+# 普通 git archive 同样不携带历史补丁及旧视频安装入口。
+patches export-ignore
+packaging/moonlight export-ignore
+scripts/prepare-video.mjs export-ignore
+scripts/deploy-windows-video.mjs export-ignore
+scripts/pair-windows-video.mjs export-ignore
+scripts/install-video-service.mjs export-ignore
+scripts/diagnose-video.mjs export-ignore

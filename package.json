@@ -1,0 +1,61 @@
+{
+  "name": "shared-agent-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "license": "(Apache-2.0 AND MIT)",
+  "type": "module",
+  "description": "A shared MeshCentral desktop for a browser operator and a model",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "agents": "node scripts/cache-agents.mjs",
+    "enroll:local": "node scripts/enroll-local.mjs",
+    "build:windows": "node scripts/build-windows.mjs",
+    "build:windows-probe": "node native/desktop/scripts/build-windows-probe.mjs",
+    "build:gamepad": "node native/desktop/scripts/build-gamepad.mjs",
+    "build:native-video": "node native/desktop/scripts/build-native-video.mjs",
+    "build:clipboard": "node native/desktop/scripts/build-clipboard.mjs",
+    "clipboard:install": "node scripts/install-clipboard.mjs",
+    "build:commercial": "node scripts/build-commercial.mjs",
+    "audit:licenses": "node scripts/license-audit.mjs",
+    "display:virtual": "node scripts/virtual-display.mjs",
+    "service:install": "node scripts/install-service.mjs",
+    "video:prepare": "node native/desktop/scripts/build-native-video.mjs",
+    "video:deploy": "node scripts/deploy-native-video.mjs",
+    "metrics": "node scripts/metrics.mjs",
+    "start": "node scripts/start.mjs",
+    "gateway": "node src/main.mjs",
+    "test": "node --test test/*.test.mjs native/desktop/test/*.test.mjs",
+    "check": "node scripts/check.mjs && npm run lint",
+    "smoke:mesh": "node scripts/smoke-mesh.mjs",
+    "smoke:commercial": "node scripts/smoke-commercial.mjs",
+    "smoke:browser": "node scripts/smoke-browser.mjs",
+    "smoke:native-video": "node scripts/smoke-native-video.mjs",
+    "test:live-linux": "node scripts/live-linux.mjs",
+    "format": "node scripts/code-style.mjs --write",
+    "lint": "node scripts/code-style.mjs",
+    "source:archive": "node scripts/export-source.mjs"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "1.1.0",
+    "loadavg-windows": "1.1.1",
+    "meshcentral": "1.3.2",
+    "node-windows": "1.0.0-beta.8",
+    "ws": "8.23.1"
+  },
+  "overrides": {
+    "meshcentral": {
+      "ws": "$ws"
+    },
+    "express-ws": {
+      "ws": "7.5.14"
+    }
+  },
+  "devDependencies": {
+    "eslint": "10.16.0",
+    "playwright-core": "1.65.0",
+    "prettier": "3.10.2"
+  }
+}

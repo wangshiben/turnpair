@@ -1,0 +1,11 @@
+rdp_forward
+Copyright (c) 2026 Shared Agent Desktop contributors
+
+Original project material is licensed as described in LICENSE_SCOPE.md.
+The default license is Apache-2.0. Files already identified as MIT retain
+that license. Independent submodules and third-party material retain
+their own licenses, copyright notices and attribution requirements.
+
+See THIRD_PARTY.md for component identities. This NOTICE does not replace
+the notices supplied with dependencies or describe a single license for
+the assembled installation package.

@@ -1,0 +1,138 @@
+{
+  "reviewedAt": "2026-12-04",
+  "scope": "Evidence snapshot, not release clearance. MPL source archives are included and hash-verified; native build correspondence and remaining notices are pending.",
+  "canvas": {
+    "name": "@napi-rs/canvas",
+    "version": "1.1.0",
+    "registry": "https://registry.npmjs.org/@napi-rs%2fcanvas/1.1.0",
+    "gitHead": "5246bbf5573fdf53b5672a4d096d4d8fa660a406",
+    "binaries": [
+      {
+        "path": "node_modules/@napi-rs/canvas-linux-x64-gnu/skia.linux-x64-gnu.node",
+        "sha256": "6e804ce6543f508e78176110987e677c880c52e0d235a251058117434be11431",
+        "sbomSha256": "1c473c9226ac8fc6b7d371820c469869f2a17f2d3589defe75ad06297ac4d194",
+        "matchesSbom": true
+      },
+      {
+        "path": "node_modules/@napi-rs/canvas-linux-x64-musl/skia.linux-x64-musl.node",
+        "sha256": "5983fd4a8d0534bfd6beeed51e98c68123efbb5d3c32b483d07d542259e91fdf",
+        "sbomSha256": "68edcdfbc6428fef779c247746d4c29bb1dd1bbec4d4164af97fd6ef483c4658",
+        "matchesSbom": true
+      }
+    ],
+    "mplSources": [
+      {
+        "name": "cssparser",
+        "version": "0.38.0",
+        "license": "MPL-2.0",
+        "source": "https://static.crates.io/crates/cssparser/cssparser-0.38.0.crate",
+        "sha256": "11119743ad110e8c1bdccd930d7f5c30c99e5fc76a7b63ec9807e84eef0c5f59",
+        "matchesSbom": true,
+        "candidateArchive": "licenses/source/canvas-mpl/cssparser-0.38.0.crate",
+        "archiveNoticeFiles": [
+          "cssparser-0.38.0/LICENSE"
+        ],
+        "sourceDelivery": "bundled-and-sha256-verified"
+      },
+      {
+        "name": "cssparser-macros",
+        "version": "0.7.0",
+        "license": "MPL-2.0",
+        "source": "https://static.crates.io/crates/cssparser-macros/cssparser-macros-0.7.0.crate",
+        "sha256": "10a2a99df6e410a8ff4245aa2006499ea662245f967cc7c0a38c83ef8eb44dbf",
+        "matchesSbom": true,
+        "candidateArchive": "licenses/source/canvas-mpl/cssparser-macros-0.7.0.crate",
+        "archiveNoticeFiles": [
+          "cssparser-macros-0.7.0/LICENSE"
+        ],
+        "sourceDelivery": "bundled-and-sha256-verified"
+      },
+      {
+        "name": "dtoa-short",
+        "version": "0.3.5",
+        "license": "MPL-2.0",
+        "source": "https://static.crates.io/crates/dtoa-short/dtoa-short-0.3.5.crate",
+        "sha256": "cd1511a7b6a56299bd043a9c167a6d2bfb37bf84a6dfceaba651168adfb43c87",
+        "matchesSbom": true,
+        "candidateArchive": "licenses/source/canvas-mpl/dtoa-short-0.3.5.crate",
+        "archiveNoticeFiles": [
+          "dtoa-short-0.3.5/LICENSE"
+        ],
+        "sourceDelivery": "bundled-and-sha256-verified"
+      },
+      {
+        "name": "selectors",
+        "version": "0.41.0",
+        "license": "MPL-2.0",
+        "source": "https://static.crates.io/crates/selectors/selectors-0.41.0.crate",
+        "sha256": "8322aebea94a6cc288ff884e8a49bdbceef60206c400c6c46d22e62fc4fd91a6",
+        "matchesSbom": true,
+        "candidateArchive": "licenses/source/canvas-mpl/selectors-0.41.0.crate",
+        "archiveNoticeFiles": [],
+        "supplementalLicenseText": "licenses/MPL-2.0.txt",
+        "sourceDelivery": "bundled-and-sha256-verified"
+      }
+    ]
+  },
+  "browserAssets": [
+    {
+      "name": "DOMPurify",
+      "version": "3.4.5",
+      "selectedLicense": "Apache-2.0",
+      "source": "https://registry.npmjs.org/dompurify/-/dompurify-3.4.5.tgz",
+      "archiveSha256": "dee65c4d645fb60cf2512f17b43a138ae78641736327d41ec00b4ccf4b0cde5f",
+      "notice": "licenses/DOMPurify-3.4.5-Apache-2.0.txt",
+      "noticeSha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "files": [
+        {
+          "path": "node_modules/meshcentral/public/scripts/purify.js",
+          "sha256": "047e8aaf319693f47a386c98bb02943664f11b2af8e08968967cb5d8efb56515",
+          "matchesUpstreamExceptLineEndings": true
+        },
+        {
+          "path": "node_modules/meshcentral/public/scripts/purify-min.js",
+          "sha256": "34b254ce60cef81e6b881fa8719b29b55e798ff634579f2f4997d9c549a55a97",
+          "matchesUpstreamExceptLineEndings": true
+        }
+      ]
+    },
+    {
+      "name": "@xterm/addon-image",
+      "version": "0.9.0",
+      "selectedLicense": "MIT",
+      "registry": "https://registry.npmjs.org/%40xterm%2faddon-image/0.9.0",
+      "tarball": "https://registry.npmjs.org/@xterm/addon-image/-/addon-image-0.9.0.tgz",
+      "tarballIntegrity": "sha512-oYWA8/QAr5/Emwl1xL7WCoOqeG3IZfpzEz/OVq1j4Oi9934TQmHiyubClikRf0D/jL3JNiNuz/Lsqx0kXQ02BA==",
+      "metadataIntegrityMatches": true,
+      "meshBundle": "node_modules/meshcentral/public/scripts/xterm-addon-image.js",
+      "bundleSha256": "3e809f69bbe3b87385241850caf74c6a8e85d84a4c440275c64e760a30bda61e",
+      "bundleMatchesPublishedFile": "package/lib/addon-image.js",
+      "notice": "licenses/xterm-addon-image-0.9.0-MIT.txt",
+      "noticeSha256": "76a0f48b7dd8a0afdf0a849df25e9fc881f44a354b98ea2dc15eaf99a52a1bce",
+      "candidateAttachment": "public/scripts/addon-image.js.LICENSE.txt",
+      "embeddedWasmReview": "pending"
+    }
+  ],
+  "toolchain": {
+    "compiler": "x86_64-w64-mingw32-g++ (GCC) 13-posix",
+    "packageVersions": [
+      "g++-mingw-w64-x86-64-posix 13.2.0-6ubuntu1+26.1",
+      "gcc-mingw-w64-base:amd64 13.2.0-6ubuntu1+26.1",
+      "mingw-w64-common 11.0.1-3build1"
+    ],
+    "notices": [
+      {
+        "path": "licenses/GCC-MinGW-runtime.txt",
+        "sha256": "a481f772f7a53335f13b32c6c54eb1c8577ce97704edd3757ab7ed4287a8e96a"
+      },
+      {
+        "path": "licenses/GPL-3-runtime-reference.txt",
+        "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+      },
+      {
+        "path": "licenses/MinGW-w64.txt",
+        "sha256": "af23297b7d17e8e31817a5d58088de6fdafe34705bb5a7d1d330f08711b31314"
+      }
+    ]
+  }
+}
