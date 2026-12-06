@@ -1,6 +1,6 @@
 [submodule "native/desktop"]
 	path = native/desktop
-	url = ../rdp-native.git
+	url = ../turnpair-native.git
 [submodule "native/rtc"]
 	path = native/rtc
-	url = ../rdp-media-rtc.git
+	url = ../turnpair-media-rtc.git

@@ -1,6 +1,6 @@
-# rdp_forward：人与 AI 共享同一个远程桌面
+# TurnPair：人与 AI 共享同一个远程桌面
 
-rdp_forward 是一个自托管的远程桌面工作台。你可以在浏览器里操作真实桌面，也可以让 AI 通过截图和动作 API 接手同一会话，不用为模型另开一个桌面。网关统一管理控制权与输入队列；关闭观看页面后，已启动的模型任务仍可继续。
+TurnPair 是一个自托管的远程桌面工作台。你可以在浏览器里操作真实桌面，也可以让 AI 通过截图和动作 API 接手同一会话，不用为模型另开一个桌面。网关统一管理控制权与输入队列；关闭观看页面后，已启动的模型任务仍可继续。
 
 - **不依赖 Windows RDP 服务**：通过 MeshAgent 接入 Windows 和 Linux，Windows 家庭版也可以作为目标设备。
 - **两种模型接入方式**：从工作台启动兼容 OpenAI Responses API 的模型，或通过工具接口从外部接入。
@@ -14,7 +14,7 @@ rdp_forward 是一个自托管的远程桌面工作台。你可以在浏览器�
 flowchart TB
     B["浏览器工作台<br/>画面、输入、模型面板、文件与手柄"]
 
-    subgraph G["rdp_forward：Node.js 网关"]
+    subgraph G["TurnPair：Node.js 网关"]
         API["HTTP / WebSocket 入口<br/>身份认证与路由"]
         S["会话、控制权与输入队列<br/>DesktopSession / MeshDesktop"]
         AI["模型任务执行器<br/>OpenAIComputerAgent"]
@@ -32,11 +32,11 @@ flowchart TB
     MC["MeshCentral<br/>设备管理、控制通道、桌面与文件中继"]
     P["模型提供商<br/>Responses API / SSE"]
     CP["本地加密检查点<br/>目标、动作结果、待确认动作"]
-    RTC["rdp-media-rtc<br/>Go / Pion 子进程"]
+    RTC["turnpair-media-rtc<br/>Go / Pion 子进程"]
 
     subgraph W["被控设备"]
         A["MeshAgent<br/>桌面采集与系统输入"]
-        N["rdp-native 采集进程<br/>DXGI/GDI → H.264<br/>WASAPI → PCM"]
+        N["turnpair-native 采集进程<br/>DXGI/GDI → H.264<br/>WASAPI → PCM"]
         H["手柄与剪贴板辅助组件"]
         A -->|"启动"| N
         A -->|"启动或调用"| H
@@ -67,8 +67,8 @@ flowchart TB
 需要 Git 和 Node.js 22+。在 GitHub 上克隆主仓库时保留子模块：
 
 ```sh
-git clone --recurse-submodules https://github.com/wangshiben/rdp_forward.git
-cd rdp_forward
+git clone --recurse-submodules https://github.com/wangshiben/turnpair.git
+cd turnpair
 npm ci
 ```
 
@@ -78,8 +78,8 @@ npm ci
 
 主仓库保留网页、Node 网关、模型和部署整合。原生组件以固定版本的 Git submodule 引入：
 
-- `native/desktop` → `wangshiben/rdp-native`：Windows 采集/帧率检测、Windows/Linux 手柄、X11 剪贴板及构建测试。
-- `native/rtc` → `wangshiben/rdp-media-rtc`：Pion WebRTC UDP 中继及许可证材料。
+- `native/desktop` → `wangshiben/turnpair-native`：Windows 采集/帧率检测、Windows/Linux 手柄、X11 剪贴板及构建测试。
+- `native/rtc` → `wangshiben/turnpair-media-rtc`：Pion WebRTC UDP 中继及许可证材料。
 
 子模块已固定到与主仓库对应的版本。已有工作区可运行 `git submodule update --init --recursive`。详见 [仓库拆分说明](docs/repository-split.md)。
 
