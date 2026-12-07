@@ -108,7 +108,9 @@ npm start
 - 管理页面的证书由本地 CA 签发。浏览器可导入 `.local/meshcentral-data/root-cert-public.crt`；网关通过这份 CA 校验证书，不关闭 TLS 校验。
 - `npm run setup` 可重复执行；已有账号不会被重置。修改 MeshCentral 配置或再次运行 setup 前，请先停止 `npm start`。
 
-Linux 上需要常驻运行时，用 Node.js 22+、root 在本项目目录执行 `npm run service:install`（先停止手动运行的 `npm start`）。它将当前 Node 运行时保存在 `.local/runtime/`，安装并启用 `rdp-forward.service`，进程异常退出后自动恢复。之后用 `systemctl restart rdp-forward` 重启，通过 `journalctl -u rdp-forward -f -o cat` 看实时日志。日志字段与故障排查见 [docs/operations.md](docs/operations.md)。
+Linux 上需要常驻运行时，用 Node.js 22+、root 在本项目目录执行 `npm run service:install`（先停止手动运行的 `npm start`）。它将当前 Node 运行时保存在 `.local/runtime/`，安装并启用 `turnpair.service`，进程异常退出后自动恢复。之后用 `systemctl restart turnpair` 重启，通过 `journalctl -u turnpair -f -o cat` 看实时日志。日志字段与故障排查见 [docs/operations.md](docs/operations.md)。
+
+升级已有网关时，先备份运行数据。若要读取旧版本的模型任务检查点，在新进程的环境中设置 `TURNPAIR_PREVIOUS_CHECKPOINT_DOMAIN`，值取原版本 `src/model-checkpoints.mjs` 中派生密钥时使用的域字符串，不包含末尾的 NUL。保留原应用令牌和数据目录；新写入的检查点只使用 TurnPair 的新域。全新安装不用设置此项。
 
 网页登录默认有效 12 小时，登录记录保存在 `.local/login-sessions.json`，网关重启后仍可使用。文件只保存 Cookie 的 HMAC 哈希；退出登录和修改 `APP_TOKEN` 会使对应登录失效。网页会在网络恢复后重新连接设备。网关重启后，原操作员可以在同一设备上继续上次模型任务。
 
@@ -155,7 +157,7 @@ npm run build:windows -- --server-url https://desktop.example.test:8443/ --web-u
 npm run enroll:local
 ```
 
-然后重启 `npm start`（常驻部署用 `systemctl restart rdp-forward`），在工作台刷新设备。脚本复用官方缓存 Agent，创建“本机桌面”设备组，配置与身份保存在 `.local/local-desktop/`。Agent 随项目启停，后续启动无需重复注册；注册脚本不安装独立的 Agent 系统服务。启用本机 Agent 后，项目需要以 root 运行，以访问已登录用户的图形会话。要取消自动接入，先停止服务，再移走 `.local/local-desktop/`。
+然后重启 `npm start`（常驻部署用 `systemctl restart turnpair`），在工作台刷新设备。脚本复用官方缓存 Agent，创建“本机桌面”设备组，配置与身份保存在 `.local/local-desktop/`。Agent 随项目启停，后续启动无需重复注册；注册脚本不安装独立的 Agent 系统服务。启用本机 Agent 后，项目需要以 root 运行，以访问已登录用户的图形会话。要取消自动接入，先停止服务，再移走 `.local/local-desktop/`。
 
 GNOME 需要可用的显示输出。如果没有连接显示器，可以在现有 GNOME/X11 会话中启用虚拟输出。本机 AMDGPU 已验证以下 `.env` 配置：
 
@@ -355,7 +357,7 @@ BROWSER_EXECUTABLE=/usr/bin/google-chrome npm run smoke:browser
 可选真实 Linux Agent 测试在独立 Docker 桌面里进行，不连接宿主机桌面、不安装宿主 Agent 服务：
 
 ```bash
-docker build -t rdp-forward-desktop-test:local test/live
+docker build -t turnpair-desktop-test:local test/live
 # 保持 npm start 运行，另一个终端执行：
 npm run test:live-linux
 ```

@@ -11,9 +11,9 @@ import { MeshControl } from '../src/mesh.mjs';
 
 const config = readConfig();
 const control = new MeshControl(config);
-const name = `rdp-forward-test-${randomBytes(4).toString('hex')}`;
+const name = `turnpair-test-${randomBytes(4).toString('hex')}`;
 const directory = path.resolve('.local', name);
-const image = process.env.LIVE_IMAGE || 'rdp-forward-desktop-test:local';
+const image = process.env.LIVE_IMAGE || 'turnpair-desktop-test:local';
 const base = `${config.tls ? 'https' : 'http'}://127.0.0.1:${config.port}`;
 let groupId, sessionId, passed = false;
 function docker(args) {

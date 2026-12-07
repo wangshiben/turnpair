@@ -76,7 +76,7 @@ export async function enableVirtualDisplay() {
       if (attempt === 19) throw new Error('The GPU driver did not activate the forced connector.');
       await delay(250);
     }
-    const mode = 'rdp-forward-1280x720';
+    const mode = 'turnpair-1280x720';
     // 使用标准 720p、60 Hz 时序。上次配置若中途停止，模式可能已存在。
     xrandr(env, ['--newmode', mode, '74.25', '1280', '1390', '1430', '1650', '720', '725', '730', '750', '+HSync', '+VSync'], true);
     xrandr(env, ['--addmode', display.output, mode]);

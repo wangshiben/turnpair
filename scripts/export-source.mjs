@@ -14,7 +14,7 @@ const git = (root, ...args) => execFileSync('git', ['-C', root, ...args], {
 export async function exportSource(root = projectRoot, output) {
   root = path.resolve(root);
   const revision = git(root, 'rev-parse', 'HEAD').trim();
-  const name = `rdp-forward-source-${revision.slice(0, 12)}`;
+  const name = `turnpair-source-${revision.slice(0, 12)}`;
   output = path.resolve(output || path.join(root, '.local/releases', name + '.tar.gz'));
   await fs.mkdir(path.dirname(output), { recursive: true });
   const temporary = await fs.mkdtemp(path.join(path.dirname(output), '.source-export-'));

@@ -68,7 +68,9 @@ export function createGateway(config, dependencies = {}) {
     new OpenAIComputerAgent({
       configFile: config.modelConfigFile,
       checkpoints: config.modelConfigFile
-        ? new ModelCheckpoints(config.modelConfigFile, config.appToken)
+        ? new ModelCheckpoints(config.modelConfigFile, config.appToken, {
+            previousDomain: config.previousCheckpointDomain,
+          })
         : null,
       captureScreenshot: (session, signal, refresh) => screenshot(session, 'jpeg', signal, refresh),
       sendAction: controlAction,
